@@ -19,6 +19,7 @@ mod batch;
 mod comments;
 mod content;
 mod conventions;
+mod evidence;
 pub mod file_access;
 mod forms;
 mod links;
@@ -111,6 +112,7 @@ const FIND_MAX_WARNING_BYTES: usize = 1024;
 /// A headless PdfCraft session driven by tool calls.
 pub struct Automation {
     session: Session,
+    evidence_books: HashMap<DocId, evidence::Workbook>,
     root: Option<PathBuf>,
     /// The read and write folders of `--automation-read-root` / `--automation-write-root`.
     roots: Option<Arc<file_access::AutomationRoots>>,
@@ -128,7 +130,14 @@ impl Default for Automation {
 
 impl Automation {
     pub fn new() -> Self {
-        Self { session: Session::new(), root: None, roots: None, renderers: HashMap::new(), texts: TextCache::default() }
+        Self {
+            session: Session::new(),
+            evidence_books: HashMap::new(),
+            root: None,
+            roots: None,
+            renderers: HashMap::new(),
+            texts: TextCache::default(),
+        }
     }
 
     /// Confine every path the tools read or write to `root` (relative paths resolve inside it).
@@ -192,6 +201,11 @@ impl Automation {
         tools::check_args(def, args)?;
         let a = Args(args);
         let out = match name {
+            "evidence_inspect" => self.evidence_inspect(&a)?,
+            "evidence_create" => self.evidence_create(&a)?,
+            "evidence_state" => self.evidence_state(self.doc(&a)?.id)?,
+            "evidence_set_pages" => self.evidence_set_pages(&a)?,
+            "evidence_export" => self.evidence_export(&a)?,
             "doc_open" => self.doc_open(&a)?,
             "doc_batch" => self.doc_batch(&a)?,
             "doc_list" => json!({ "documents": self.session.docs().iter().map(summary).collect::<Vec<_>>() }),
@@ -898,6 +912,7 @@ impl Automation {
             return Err(failed("the document has unsaved changes: save it with doc_save, or pass discard_changes: true"));
         }
         self.session.close(id);
+        self.evidence_books.remove(&id);
         self.renderers.remove(&id);
         self.texts.remove(&id);
         Ok(json!({ "closed": id.0 }))

@@ -30,6 +30,10 @@ pub fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
             );
             ui.add_space(14.0);
             ui.label(egui::RichText::new("PdfCraft Local · 本地定制版").color(t.text_muted));
+            #[cfg(not(target_arch = "wasm32"))]
+            if widgets::ghost_button(ui, "files", "证据组卷").clicked() {
+                app.open_evidence_import();
+            }
             ui.add_space(22.0);
 
             egui::Frame::NONE

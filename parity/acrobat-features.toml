@@ -9,6 +9,18 @@ statuses = ["planned", "partial", "shipped", "na"]
 tiers = ["P0", "P1", "P2", "P3", "N/A"]
 areas = { A = "core", B = "view", C = "edit", D = "organize", E = "comment", F = "form", G = "protect", H = "sign", I = "ocr", J = "create", K = "optimize", L = "print", M = "a11y", N = "misc" }
 
+[[feature]]
+id = "organize.evidence-bundle"
+title = "Evidence bundle with linked Excel page ranges"
+area = "D"
+tier = "P2"
+milestone = "M4"
+status = "shipped"
+commands = []
+tools = ["evidence_inspect", "evidence_create", "evidence_state", "evidence_set_pages", "evidence_export"]
+evidence = ["crates/automation/tests/automation.rs::evidence_bundle_exports_exact_ranges_and_preserves_inputs"]
+notes = "Custom desktop workflow. Reviews matches and merged-PDF boundaries, retains ownership through page edits and exports the original XLSX layout with a separately numbered PDF."
+
 # ==================================================================================================
 # A. Core document model and fidelity
 # ==================================================================================================

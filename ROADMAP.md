@@ -157,6 +157,7 @@ Ranked; detail and the full milestone table in [docs/roadmap.md](docs/roadmap.md
 
 ## Progress log
 
+- **2026-12-03 (M4, macOS local.12):** Organize evidence from an existing XLSX, review file matches or merged-PDF boundaries, then export the numbered PDF and matching workbook together.
 - **2026-11-04 (M4):** Rotate selected PDF pages from the reader's right rail or thumbnail menu, with undo and save support.
 - **2026-11-04 (M2, macOS local.10):** Preserve thin strokes when shrinking solid stencil images used for scanned text.
 - **2026-11-02 (M3/M4, macOS local.9):** Combine the local.8 document windows, page drag-out and rectangle selection with main through `afa8e184`. Comparison copies belong to their subject window; page-label input and autosave ownership remain isolated between windows.

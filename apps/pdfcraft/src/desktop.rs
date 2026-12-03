@@ -104,6 +104,7 @@ impl Desktop {
                     app.notify(error);
                 }
             }
+            WindowOpen::EvidenceImport => app.open_evidence_import(),
             WindowOpen::CancelQuit | WindowOpen::Quit => {}
         }
     }

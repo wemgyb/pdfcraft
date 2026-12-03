@@ -541,6 +541,11 @@ fn main_menu(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     let resp = widgets::ghost_button(ui, "panel-left", tl!("Menu"));
     egui::Popup::menu(&resp).show(|ui| {
         ui.set_min_width(230.0);
+        #[cfg(not(target_arch = "wasm32"))]
+        if ui.button("证据组卷").clicked() {
+            app.open_evidence_import();
+            ui.close();
+        }
         ui.menu_button(tl!("File"), |ui| crate::commands::registry_menu(app, ui, "File"));
         ui.menu_button(tl!("Edit"), |ui| crate::commands::registry_menu(app, ui, "Edit"));
         ui.menu_button(tl!("Pages"), |ui| crate::commands::registry_menu(app, ui, "Pages"));

@@ -64,6 +64,66 @@ fn remote_link_pdf(file: &str, destination: Option<&str>) -> Vec<u8> {
     bytes
 }
 
+/// A small inline-strings workbook assembled in memory, like the PDF fixture above.
+fn evidence_template() -> Vec<u8> {
+    use std::io::{Cursor, Write};
+    use zip::{ZipWriter, write::SimpleFileOptions};
+    let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
+    let mut add = |part: &str, xml: &str| {
+        archive.start_file(part, SimpleFileOptions::default()).unwrap();
+        archive.write_all(xml.as_bytes()).unwrap();
+    };
+    add("_rels/.rels", r#"<Relationships><Relationship Id="b" Type="r/officeDocument" Target="xl/workbook.xml"/></Relationships>"#);
+    add("xl/workbook.xml", r#"<workbook xmlns:r="urn:rel"><sheets><sheet name="清单" sheetId="1" r:id="s"/></sheets></workbook>"#);
+    add("xl/_rels/workbook.xml.rels", r#"<Relationships><Relationship Id="s" Type="r/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#);
+    let mut xml = String::from("<worksheet><sheetData>");
+    for (i, row) in [["序号", "证据名称", "页码"], ["1", "Alpha", ""], ["2", "Beta", ""]].iter().enumerate() {
+        let n = i + 1;
+        xml.push_str(&format!("<row r=\"{n}\">"));
+        for (c, value) in ["A", "B", "C"].into_iter().zip(row) {
+            xml.push_str(&format!("<c r=\"{c}{n}\" t=\"inlineStr\"><is><t>{value}</t></is></c>"));
+        }
+        xml.push_str("</row>");
+    }
+    xml.push_str("</sheetData></worksheet>");
+    add("xl/worksheets/sheet1.xml", &xml);
+    archive.finish().unwrap().into_inner()
+}
+
+#[test]
+fn evidence_bundle_exports_exact_ranges_and_preserves_inputs() {
+    let dir = tempfile::tempdir().unwrap();
+    let original = evidence_template();
+    std::fs::write(dir.path().join("list.xlsx"), &original).unwrap();
+    for (name, count) in [("01 Alpha.pdf", 3), ("02 Beta.pdf", 2)] {
+        std::fs::write(dir.path().join(name), fixture(count)).unwrap();
+    }
+    let mut a = Automation::new().with_root(dir.path()).unwrap();
+    let files = json!(["02 Beta.pdf", "01 Alpha.pdf"]);
+    let preview = ok(&mut a, "evidence_inspect", json!({"workbook":"list.xlsx","names":files}));
+    assert_eq!(preview["matches"], json!([3, 2]));
+    let edit = ok(&mut a, "evidence_create", json!({"workbook":"list.xlsx","paths":files,"row_ids":preview["matches"]}));
+    let doc = edit["doc"].clone();
+    assert_eq!(edit["roles"], json!([2, 2, 2, 3, 3]));
+    ok(&mut a, "evidence_set_pages", json!({"doc":doc,"roles":[2,"divider",3,2,null]}));
+    assert!(a.call("evidence_export", &json!({"doc":doc,"out_dir":"."})).is_err());
+    ok(&mut a, "evidence_set_pages", json!({"doc":doc,"roles":[2,"divider",3,2,3]}));
+    let mut dirs = Vec::new();
+    for _ in 0..2 {
+        let out = ok(&mut a, "evidence_export", json!({"doc":doc,"out_dir":"."}));
+        let bytes = std::fs::read(out["workbook"].as_str().unwrap()).unwrap();
+        let list = pdfcraft_engine::evidence::read_workbook(&bytes).unwrap();
+        assert_eq!(list.rows[0].pages, "1、3");
+        assert_eq!(list.rows[1].pages, "2、4");
+        let pdf = ok(&mut a, "doc_open", json!({"path":out["pdf"]}));
+        assert_eq!(pdf["pages"], 5);
+        dirs.push(out["directory"].clone());
+    }
+    assert_ne!(dirs[0], dirs[1]);
+    assert_eq!(std::fs::read(dir.path().join("list.xlsx")).unwrap(), original);
+    assert_eq!(std::fs::read(dir.path().join("01 Alpha.pdf")).unwrap(), fixture(3));
+}
+
 fn protected_fixture(password: &str) -> Vec<u8> {
     use pdfcraft_engine::{Edit, Protection, Session};
     let mut session = Session::new();

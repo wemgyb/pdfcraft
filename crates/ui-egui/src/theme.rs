@@ -216,6 +216,8 @@ pub fn install_fonts_for(ctx: &egui::Context, cjk: CjkPreference) {
 
 /// The name of the installed face [`installed_font_definitions`] may add after the embedded ones.
 pub const SYSTEM_FALLBACK: &str = "system-fallback";
+/// Simplified Chinese for the desktop evidence workflow when the surrounding interface is not Chinese.
+pub const SYSTEM_HANS_FALLBACK: &str = "system-hans-fallback";
 /// The name of the installed Devanagari (Hindi) face [`installed_font_definitions`] may add.
 pub const SYSTEM_DEVANAGARI_FALLBACK: &str = "system-devanagari-fallback";
 /// The name of the installed Telugu face [`installed_font_definitions`] may add.
@@ -247,6 +249,18 @@ pub fn installed_font_definitions(cjk: CjkPreference) -> FontDefinitions {
     #[cfg(not(target_arch = "wasm32"))]
     {
         use crate::system_fonts::{Need, fallback};
+        // Evidence-list controls and filenames are Chinese even in an English or Japanese
+        // workspace. Keep its existing Japanese typography, then fill missing Han glyphs with
+        // the same installed SC face used by a Simplified Chinese interface.
+        if cjk == CjkPreference::Default
+            && pdfcraft_fonts::ui_chinese_fonts().is_empty()
+            && let Some(face) = fallback(Need::Hans)
+        {
+            fonts.font_data.insert(SYSTEM_HANS_FALLBACK.to_owned(), face);
+            for stack in fonts.families.values_mut() {
+                stack.push(SYSTEM_HANS_FALLBACK.to_owned());
+            }
+        }
         // Before the general installed face, which stays the last fallback outside Chinese.
         for (name, data) in [
             (SYSTEM_DEVANAGARI_FALLBACK, crate::system_fonts::devanagari_fallback()),

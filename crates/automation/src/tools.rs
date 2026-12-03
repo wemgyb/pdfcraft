@@ -132,6 +132,16 @@ pub fn tools() -> Vec<ToolDef> {
         t("doc_open", "Open a PDF", "Open a PDF file and return its document id, page count and whether it can be edited.")
             .cmd("file.open")
             .with(schema(json!({ "path": { "type": "string" }, "password": { "type": "string", "description": "User or owner password for encrypted files." } }), &["path"])),
+        t("evidence_inspect", "Review an evidence list", "Read worksheet row IDs, names and existing page ranges from an XLSX template. Supply file names to preview matches or an open PDF id to check its bookmarks and ranges. A null match or suggestion needs manual review.")
+            .ro().with(schema(json!({"workbook":path_arg(),"names":{"type":"array","items":{"type":"string"}},"doc":doc()}), &["workbook"])),
+        t("evidence_create", "Create an evidence bundle", "Start an editable working copy from a merged PDF or from paths and matching confirmed Excel row_ids. Files of the same row retain their input order. A merged PDF starts without assignments; inspect and confirm them with evidence_set_pages.")
+            .with(schema(json!({"workbook":path_arg(),"merged":path_arg(),"paths":{"type":"array","items":path_arg()},"row_ids":{"type":"array","items":{"type":"integer","minimum":1}}}), &["workbook"])),
+        t("evidence_state", "Read page ownership", "Read each physical page's worksheet row ID, divider status, or null if unassigned.")
+            .ro().with(schema(json!({"doc":doc()}), &["doc"])),
+        t("evidence_set_pages", "Confirm evidence page assignments", "Set one ownership value per current physical page: a worksheet row ID for body pages, the string divider for unnumbered inserts, or null for unassigned. Page edits and undo keep assignments with the edited pages.")
+            .with(schema(json!({"doc":doc(),"roles":{"type":"array","items":{"oneOf":[{"type":"integer","minimum":1},{"const":"divider"},{"type":"null"}]}}}), &["doc","roles"])),
+        t("evidence_export", "Generate the numbered PDF and evidence list", "Export a new versioned directory under out_dir, with visible continuous body numbers and exact worksheet ranges. Unassigned body pages prevent export. The working copy and previous exports are preserved.")
+            .with(schema(json!({"doc":doc(),"out_dir":path_arg()}), &["doc","out_dir"])),
         t("doc_list", "List open documents", "List the open documents with their ids, page counts and unsaved state.").ro().with(schema(json!({}), &[])),
         t("doc_info", "Inspect a document", "Metadata, page sizes and labels, bookmarks, annotations, form fields, links, layers, page transitions and display times, attachments, fonts, security and repair notes.")
             .ro()

@@ -101,6 +101,21 @@ impl ControlClient {
     }
 }
 
+/// A control-driven native drop goes through the same egui input and drop target as Finder.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Debug)]
+struct LocalDrop(std::path::PathBuf);
+
+#[cfg(not(target_arch = "wasm32"))]
+impl egui::DroppedFile for LocalDrop {
+    fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        std::fs::read(&self.0).map_err(|e| e.to_string())
+    }
+}
+
 /// State shared between the plugin (frame hooks) and the app.
 #[derive(Default)]
 struct Shared {
@@ -111,6 +126,8 @@ struct Shared {
     focus: Option<NodeId>,
     /// Event batches to inject, one batch per frame.
     inject: VecDeque<Vec<egui::Event>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    dropped: Vec<egui::DroppedFileHandle>,
     /// Real egui passes so far (counted in `output_hook`, which `logic`-only calls never reach).
     passes: u64,
 }
@@ -133,6 +150,8 @@ impl egui::Plugin for ControlPlugin {
         if input.viewport_id != s.viewport {
             return;
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        input.dropped_files.append(&mut s.dropped);
         if let Some(batch) = s.inject.pop_front() {
             input.events.extend(batch);
         }
@@ -336,6 +355,25 @@ impl Control {
                 }
                 let quitting = host.quit(ctx);
                 Ok(Handled::Now(Ok(json!({ "quitting": quitting, "needs_confirmation": !quitting }))))
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            "ui.drop" => {
+                only_params(p, method, &["paths"])?;
+                let paths = p
+                    .get("paths")
+                    .and_then(Value::as_array)
+                    .filter(|v| !v.is_empty() && v.len() <= 1000)
+                    .ok_or("ui.drop needs 1 to 1000 file paths")?;
+                let mut handles = Vec::new();
+                for path in paths {
+                    let path = std::path::Path::new(path.as_str().ok_or("ui.drop needs string paths")?);
+                    if !path.is_absolute() || !path.is_file() {
+                        return Err(format!("ui.drop needs an absolute path to an existing file: {}", path.display()));
+                    }
+                    handles.push(Arc::new(LocalDrop(path.to_owned())) as egui::DroppedFileHandle);
+                }
+                self.shared.lock().map_err(|_| "control state poisoned")?.dropped.extend(handles);
+                Ok(Handled::AfterFrames(2, json!({"dropped": paths.len()})))
             }
             "ui.drag" => self.drag(p),
             "ui.move" => {
@@ -671,6 +709,10 @@ impl Host for crate::PdfCraftApp {
             self.pending_opens.iter().map(|pending| json!({ "token": pending.token, "name": pending.name, "path": pending.path })).collect();
         #[cfg(target_arch = "wasm32")]
         let pending_opens: Vec<Value> = Vec::new();
+        #[cfg(not(target_arch = "wasm32"))]
+        let evidence = self.evidence_state();
+        #[cfg(target_arch = "wasm32")]
+        let evidence = Value::Null;
         json!({
             "single_document_window": self.single_document_window,
             "desktop_windows": self.desktop_windows,
@@ -709,6 +751,7 @@ impl Host for crate::PdfCraftApp {
                 "expanded": self.combine_expanded().iter().filter_map(|i| self.combine_draft.get(*i).map(|f| f.name.clone())).collect::<Vec<_>>(),
                 "preview": self.combine_preview().map(|(file, page, render)| json!({ "file": file, "page": page + 1, "render": format!("{render:?}") })),
             },
+            "evidence": evidence,
             "quick_tool": match self.quick_tool {
                 crate::QuickTool::Measure(t) => format!("measure-{}", t.name()),
                 crate::QuickTool::Select => "select".to_string(),
@@ -767,6 +810,12 @@ impl Host for crate::PdfCraftApp {
     }
 
     fn set(&mut self, key: &str, value: &str) -> Reply {
+        #[cfg(not(target_arch = "wasm32"))]
+        if key == "picker-paths" {
+            let paths: Vec<String> = serde_json::from_str(value).map_err(|_| "picker-paths needs a JSON array of file paths")?;
+            self.control_pick_once = Some(paths);
+            return Ok(json!({"set": key}));
+        }
         self.set_option(key, value).map(|()| json!({ "set": key, "value": value }))
     }
 

@@ -275,6 +275,19 @@ fn chinese_ui_uses_an_installed_chinese_face() {
     }
 }
 
+/// The native evidence workflow has Chinese controls and data even in an English desktop.
+#[test]
+fn evidence_labels_have_chinese_glyphs_in_the_default_interface() {
+    let defs = theme::installed_font_definitions(theme::CjkPreference::Default);
+    if !defs.font_data.contains_key(theme::SYSTEM_HANS_FALLBACK) && pdfcraft_fonts::ui_chinese_fonts().is_empty() {
+        return; // No eligible local or bundled Chinese face on this machine.
+    }
+    let mut fonts = Fonts::new(TextOptions::default(), defs);
+    for id in families() {
+        assert!(fonts.has_glyphs(&id, "证据组卷确认匹配导入清单添加设为分隔页"), "{id:?}");
+    }
+}
+
 /// Without craft-fonts the interface fonts still install and lay out any text (Japanese falls
 /// back to egui's replacement glyph) without panicking; Latin text is unaffected.
 #[test]

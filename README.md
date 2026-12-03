@@ -150,6 +150,14 @@ Open **Organize pages** to see every page at once:
 - **Change them:** rotate, delete, insert blank pages, insert pages from another file, and move them earlier or later.
 - **Undo anything:** <kbd>⌘Z</kbd>, then save.
 
+### 证据组卷（macOS 定制版）
+
+1. 在首页点「证据组卷」，导入已有的 Excel 清单。工作表应含序号、证据名称及页码表头，页码可以全部留空。
+2. 把多份 PDF 一起拖入。核对文件与证据项的对应关系，处理重名或未配上的文件，再点「确认匹配并开始编排」。同项可以接收多份文件，可用箭头调整这些文件的先后。
+3. 如果导入的是一份合并 PDF，选「已合并的大 PDF」并点「核对合并 PDF」。可核对书签或清单页码给出的分组，也可依提示点选各项首页。
+4. 在页面编排中增删、替换或移动页面。缩略图显示每页的归属。选中插页点「设为分隔页」，新增的未归属正文可用「所选页归入本项」指定。
+5. 点「生成证据册并更新清单」并选导出位置。每次生成一套新 PDF 和 Excel。证据册的正文页码与清单对应，同一项被其他正文隔开时，清单会列出各段范围。
+
 <p align="center">
   <img src="docs/images/pdfcraft-organize.png" alt="The Organize pages grid with the showcase's pages as thumbnails, three of them selected, and the page toolbar above" width="100%">
   <br>

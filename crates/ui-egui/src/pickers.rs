@@ -186,7 +186,7 @@ impl PdfCraftApp {
         }
         let target = self.pick_target(target);
         let then: Then = Box::new(then);
-        if let Some(paths) = self.pick_override.clone() {
+        if let Some(paths) = self.control_pick_once.take().or_else(|| self.pick_override.clone()) {
             self.pickers.deliver(target, paths.into_iter().map(PathBuf::from).collect(), then);
             return true;
         }

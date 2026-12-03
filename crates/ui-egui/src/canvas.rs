@@ -310,6 +310,8 @@ pub struct DocView {
     pub rotation: u16,
     pub current: usize,
     pub organize: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) evidence: Option<crate::evidence_ui::Bundle>,
     pub highlight_fields: bool,
     pub page_input: String,
     /// Select the replacement page label once if its editor remains focused.
@@ -621,6 +623,8 @@ impl DocView {
             rotation: 0,
             current: 0,
             organize: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            evidence: None,
             highlight_fields: defaults.highlight_fields,
             page_input: "1".into(),
             page_input_reselect: false,
@@ -2214,6 +2218,8 @@ const KEY_SCROLL_LINE: f32 = 40.0;
 
 pub fn document_area(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui) {
     let t = Tokens::get(ui.ctx());
+    #[cfg(not(target_arch = "wasm32"))]
+    crate::evidence_ui::workspace_bar(app, index, ui);
     let reference = app.is_comparison_copy(app.views[index].id);
     // Keyboard scrolling applies to this frame's page view only, never later.
     let key_scroll = std::mem::take(&mut app.views[index].key_scroll);
@@ -4657,7 +4663,12 @@ fn organize_grid(view: &mut DocView, doc: &pdfcraft_engine::Document, inline_del
     let editable = doc.allows_assembly();
     let ppp = ui.ctx().pixels_per_point();
     // The page image scales with the zoom; the padding and the page number don't.
-    let cell = vec2(146.0 * view.grid_zoom + 44.0, 194.0 * view.grid_zoom + 88.0);
+    #[cfg(not(target_arch = "wasm32"))]
+    let owner_footer = if view.evidence.is_some() { 24.0 } else { 0.0 };
+    #[cfg(target_arch = "wasm32")]
+    let owner_footer = 0.0;
+    let picture_height = 194.0 * view.grid_zoom;
+    let cell = vec2(146.0 * view.grid_zoom + 44.0, picture_height + 88.0 + owner_footer);
     let anchor = view.grid_anchor.take();
     let reveal = view.grid_reveal.take();
     let mut open_page = None;
@@ -4730,7 +4741,8 @@ fn organize_grid(view: &mut DocView, doc: &pdfcraft_engine::Document, inline_del
                 }
                 let page_label = crate::i18n::fmt(tl!("Page {label}"), &[("label", &p.label)]);
                 resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, view.selected.contains(&i), page_label.clone()));
-                let pr = grid_page_rect(c, vec2(p.width, p.height));
+                let ordinary_cell = Rect::from_min_max(c.min, c.max - vec2(0.0, owner_footer));
+                let pr = grid_page_rect(ordinary_cell, vec2(p.width, p.height));
                 let size = pr.size();
                 let selected = view.selected.contains(&i) || (view.selected.is_empty() && i == view.current);
                 if selected || resp.hovered() {
@@ -4768,7 +4780,7 @@ fn organize_grid(view: &mut DocView, doc: &pdfcraft_engine::Document, inline_del
                 let label_font = theme::medium(12.0);
                 let label_w = (c.width() - 12.0).max(0.0);
                 let page_label = crate::widgets::fit_line(&p.label, label_w, |s| crate::widgets::text_width(ui, s, &label_font));
-                let label_pos = pos2(c.center().x, c.bottom() - 48.0);
+                let label_pos = pos2(c.center().x, ordinary_cell.bottom() - 48.0);
                 ui.painter().with_clip_rect(Rect::from_center_size(label_pos, vec2(label_w, 18.0))).text(
                     label_pos,
                     Align2::CENTER_CENTER,
@@ -4778,6 +4790,13 @@ fn organize_grid(view: &mut DocView, doc: &pdfcraft_engine::Document, inline_del
                 );
                 // The checkbox toggles just this page without requiring a modifier. Keep it
                 // outside the page image, including on very tall or wide pages.
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some(bundle) = &view.evidence {
+                    let owner = bundle.page_label(i);
+                    let font = theme::medium(11.5);
+                    let text = crate::widgets::fit_line(&owner, label_w - 12.0, |s| crate::widgets::text_width(ui, s, &font));
+                    ui.painter().text(pos2(c.center().x, c.bottom() - 20.0), Align2::CENTER_CENTER, text, font, t.accent_text);
+                }
                 let mut checked = view.selected.contains(&i);
                 let check_rect = Rect::from_min_size(c.min + vec2(8.0, 8.0), Vec2::splat(20.0));
                 let check = ui.push_id(("org-check", i), |ui| ui.put(check_rect, widgets::checkbox_without_text(&mut checked))).inner;
@@ -4792,7 +4811,7 @@ fn organize_grid(view: &mut DocView, doc: &pdfcraft_engine::Document, inline_del
                 // Local actions always target the labelled page. The toolbar above the grid
                 // remains the place for actions on the whole selection.
                 if selected || resp.contains_pointer() || resp.has_focus() {
-                    let actions = Rect::from_center_size(pos2(c.center().x, c.bottom() - 24.0), vec2(84.0, 26.0));
+                    let actions = Rect::from_center_size(pos2(c.center().x, ordinary_cell.bottom() - 24.0), vec2(84.0, 26.0));
                     ui.scope_builder(
                         egui::UiBuilder::new().id_salt(("org-actions", i)).max_rect(actions).layout(egui::Layout::left_to_right(egui::Align::Center)),
                         |ui| {
@@ -4818,8 +4837,16 @@ fn organize_grid(view: &mut DocView, doc: &pdfcraft_engine::Document, inline_del
                     let m = ui.input(|i| i.modifiers);
                     view.click_page(i, m, false);
                     view.go_to_page(i);
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if let Some(bundle) = &mut view.evidence {
+                        bundle.pick_start(i);
+                    }
                 }
-                if resp.double_clicked() {
+                #[cfg(not(target_arch = "wasm32"))]
+                let marking_starts = view.evidence.as_ref().is_some_and(|b| b.marking());
+                #[cfg(target_arch = "wasm32")]
+                let marking_starts = false;
+                if !marking_starts && resp.double_clicked() {
                     open_page = Some(i);
                 }
                 // Right-click: Extract, Replace, Cut, Copy, Paste (on the selection, or this page).
@@ -4854,7 +4881,7 @@ fn organize_grid(view: &mut DocView, doc: &pdfcraft_engine::Document, inline_del
         }
         // Between pages (and at both ends): insert files right there.
         if editable && !middle_gesture && view.org_drag.is_none() && view.page_marquee.is_none() {
-            let mid = |r: &Rect| r.top() + 16.0 + (cell.y - 88.0) / 2.0;
+            let mid = |r: &Rect| r.top() + 16.0 + picture_height / 2.0;
             for (i, c) in &cells {
                 let label = info
                     .pages
@@ -4862,7 +4889,7 @@ fn organize_grid(view: &mut DocView, doc: &pdfcraft_engine::Document, inline_del
                     .map(|p| crate::i18n::fmt(tl!("Insert a file before page {label}"), &[("label", &p.label)]))
                     .unwrap_or_default();
                 exclusions.push(Rect::from_center_size(pos2(c.left(), mid(c)), Vec2::splat(22.0)));
-                if gap_button(ui, *i, pos2(c.left(), mid(c)), cell.y - 88.0, label, t) {
+                if gap_button(ui, *i, pos2(c.left(), mid(c)), picture_height, label, t) {
                     view.pending_action = Some(ViewAction::InsertFromFileAt(*i));
                 }
             }
@@ -4873,7 +4900,7 @@ fn organize_grid(view: &mut DocView, doc: &pdfcraft_engine::Document, inline_del
             }
             if let Some((i, c)) = cells.last()
                 && i + 1 == info.pages.len()
-                && gap_button(ui, i + 1, pos2(c.right(), mid(c)), cell.y - 88.0, tl!("Insert a file at the end").to_string(), t)
+                && gap_button(ui, i + 1, pos2(c.right(), mid(c)), picture_height, tl!("Insert a file at the end").to_string(), t)
             {
                 view.pending_action = Some(ViewAction::InsertFromFileAt(i + 1));
             }

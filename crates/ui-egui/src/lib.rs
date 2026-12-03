@@ -130,6 +130,8 @@ pub(crate) fn date_text_for_pdf(session: &Session) -> Result<String, String> {
 pub(crate) const MAX_AUTHOR_CHARS: usize = 200;
 
 #[cfg(not(target_arch = "wasm32"))]
+mod evidence_ui;
+#[cfg(not(target_arch = "wasm32"))]
 mod open_worker;
 mod organize_panel;
 pub mod portable;
@@ -286,6 +288,8 @@ struct GridDrop {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Dialog {
+    #[cfg(not(target_arch = "wasm32"))]
+    EvidenceImport,
     WordCount,
     CreateImages,
     Properties(PropsTab),
@@ -502,14 +506,28 @@ pub struct RecentFile {
 
 /// An owned request for another independent native document window.
 pub enum WindowOpen {
-    Path { path: String, then: Option<&'static str> },
-    Bytes { name: String, path: Option<String>, bytes: Vec<u8> },
-    Created { name: String, bytes: std::sync::Arc<Vec<u8>> },
+    #[cfg(not(target_arch = "wasm32"))]
+    EvidenceImport,
+    Path {
+        path: String,
+        then: Option<&'static str>,
+    },
+    Bytes {
+        name: String,
+        path: Option<String>,
+        bytes: Vec<u8>,
+    },
+    Created {
+        name: String,
+        bytes: std::sync::Arc<Vec<u8>>,
+    },
     CancelQuit,
     Quit,
 }
 
 pub struct PdfCraftApp {
+    #[cfg(not(target_arch = "wasm32"))]
+    evidence_import: evidence_ui::ImportDraft,
     #[cfg(target_os = "macos")]
     drag_exports: Vec<tempfile::TempDir>,
     #[cfg(target_os = "macos")]
@@ -681,6 +699,8 @@ pub struct PdfCraftApp {
     /// Pick these files instead of showing a picker (tests and automation).
     #[cfg(not(target_arch = "wasm32"))]
     pub pick_override: Option<Vec<String>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    control_pick_once: Option<Vec<String>>,
     /// Write exported files (split) here instead of asking (tests and automation).
     pub export_dir_override: Option<String>,
     /// Split dialog settings.
@@ -1025,6 +1045,8 @@ impl PdfCraftApp {
             pickers: Default::default(),
             #[cfg(not(target_arch = "wasm32"))]
             pick_override: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            control_pick_once: None,
             export_dir_override: None,
             split_draft: SplitDraft::default(),
             extract_draft: ExtractDraft::default(),
@@ -1059,6 +1081,8 @@ impl PdfCraftApp {
             os_key_store_ids: false,
             cert_viewer: None,
             space_audit: Vec::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            evidence_import: Default::default(),
             combine_draft: Vec::new(),
             combine_conflicts: Default::default(),
             combine_tab: Default::default(),
@@ -3164,6 +3188,8 @@ impl eframe::App for PdfCraftApp {
         #[cfg(target_arch = "wasm32")]
         self.process_signature_images();
         let dropped = ctx.input(|i| i.raw.dropped_files.clone());
+        #[cfg(not(target_arch = "wasm32"))]
+        let dropped = self.drop_on_evidence_import(dropped);
         #[cfg(not(target_arch = "wasm32"))]
         let dropped = self.drop_on_signature_pad(dropped);
         #[cfg(not(target_arch = "wasm32"))]

@@ -660,10 +660,12 @@ pub use text::{
     text_lines,
 };
 pub mod added;
+mod evidence;
 pub use added::{
     Added, AddedImage, AddedText, Align, Content, Family, MarkerScan, add_content, delete_content, first_undrawable, list_added, scan_markers,
     update_content,
 };
+pub use evidence::number_evidence_pages;
 
 #[cfg(test)]
 mod tests;

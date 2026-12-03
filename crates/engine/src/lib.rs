@@ -23,6 +23,7 @@ pub mod commands;
 pub mod compare;
 mod copy_image;
 pub mod dates;
+pub mod evidence;
 pub mod export;
 pub mod js;
 pub mod links;
@@ -248,7 +249,7 @@ fn uses_scripts(edit: &Edit) -> bool {
 
 fn scope_of(edit: &Edit) -> Scope {
     match edit {
-        Edit::SetInfo { .. } => Scope::Metadata,
+        Edit::SetInfo { .. } | Edit::SetEvidenceRoles { .. } => Scope::Metadata,
         // A file attachment also changes the Attachments list.
         Edit::AddAnnotation(a) if matches!(a.shape, Shape::Attachment { .. }) => Scope::Full,
         Edit::AddMeasurement(_)
@@ -1270,6 +1271,10 @@ pub enum Edit {
         pages: Vec<usize>,
         spec: TransitionSpec,
     },
+    /// Assign evidence-list rows or divider status to the selected physical pages.
+    SetEvidenceRoles {
+        assignments: Vec<(usize, evidence::PageRole)>,
+    },
     SetInfo {
         key: String,
         value: String,
@@ -1916,6 +1921,7 @@ impl Edit {
             Edit::SetPageBox { pages, which: PageBox::Crop, .. } => plural("Crop page", "Crop pages", pages.len()),
             Edit::SetPageBox { .. } => Label::of("Set page boxes"),
             Edit::SetTransition { .. } => Label::of("Set page transitions"),
+            Edit::SetEvidenceRoles { .. } => Label::of("分配证据页面"),
             // The four `/Info` keys PdfCraft itself offers get a wording of their own, so each can
             // be said in another language; any other key is the document's and goes in as it stands.
             Edit::SetInfo { key, .. } => match key.as_str() {
@@ -2088,6 +2094,7 @@ fn check_permission(edit: &Edit, p: &pdfcraft_cos::Permissions) -> Result<(), Ed
         | Edit::SetPageBox { .. }
         | Edit::SetTransition { .. }
         | Edit::InsertPagesFrom { .. }
+        | Edit::SetEvidenceRoles { .. }
         // "Assemble the document: insert, rotate or delete pages and create bookmarks" (Table 22).
         | Edit::AddBookmark { .. }
         | Edit::RenameBookmark { .. }
@@ -2295,6 +2302,7 @@ fn run_edit(doc: &mut pdfcraft_cos::Document, edit: &Edit, cx: &mut EditCtx) -> 
         Edit::InsertBlankPage { at, width, height } => {
             pdfcraft_organize::insert_blank_page(doc, *at, *width, *height)?;
         }
+        Edit::SetEvidenceRoles { assignments } => evidence::assign(doc, assignments, cx)?,
         Edit::SetInfo { key, value } => pdfcraft_organize::set_info(doc, key, value)?,
         Edit::DuplicatePages { pages } => pdfcraft_organize::duplicate_pages(doc, pages)?,
         Edit::ReplacePages { pages, name, bytes, src_pages } => {

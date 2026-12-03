@@ -9,9 +9,10 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+tempfile = "3.27"
 
-[target.'cfg(target_os = "macos")'.dependencies]
-# `write_atomically`: a volume that refuses F_FULLFSYNC gets a plain fsync.
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
+# Exclusive directory rename for publishing bundles; fsync fallback on macOS.
 rustix = { version = "1", features = ["fs"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]

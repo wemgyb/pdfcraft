@@ -81,6 +81,8 @@ fn dialogs(app: &mut PdfCraftApp, ctx: &egui::Context) {
     let mut next = dialog;
     let modal = widgets::show_modal(ctx, "dialog", |ui| {
         ui.set_width(match dialog {
+            #[cfg(not(target_arch = "wasm32"))]
+            Dialog::EvidenceImport => 650.0_f32.min((ctx.content_rect().width() - 64.0).max(240.0)),
             Dialog::Properties(_) => 640.0,
             Dialog::Print => 820.0,
             Dialog::FieldProps | Dialog::BulkFieldProps => 600.0,
@@ -88,6 +90,11 @@ fn dialogs(app: &mut PdfCraftApp, ctx: &egui::Context) {
             _ => 520.0,
         });
         match dialog {
+            #[cfg(not(target_arch = "wasm32"))]
+            Dialog::EvidenceImport => {
+                close = crate::evidence_ui::import_body(app, ui);
+                return;
+            }
             Dialog::WordCount => {
                 close = crate::word_count_ui::body(ui, app);
             }
